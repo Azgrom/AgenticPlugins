@@ -6,9 +6,9 @@ kind: {planning | accepted | recovery | replan | closeout}
 task: {id} / {step}; plan revision {n}; predecessor {path or none}; time {UTC ISO}
 artifact: code {sha12} {clean or dirty:hash12}; backlog {sha12 or uncommitted}
 
-| Check | Command | Expected | Observed | Evidence |
+| Check | Command / profile | Expected | Observed | Evidence |
 | --- | --- | --- | --- | --- |
-| {name} | `{command}` | {expected} | {observed, exit code} | [{file}](../evidence/{file}) |
+| {name} | {profile name or delta command} | {expected} | {observed, exit code} | [{file}](../evidence/{file}) |
 
 findings: {finding — disposition, or none}
 limits: {what these checks cannot establish}

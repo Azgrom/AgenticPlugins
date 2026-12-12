@@ -4,7 +4,7 @@ Loaded when: selecting work or replanning. Up: [STATE](STATE.md)
 
 outcome: <<OBJECTIVE>>
 excludes: {what is out of scope}
-revision: 1 — initial plan
+revision: 1 — initial plan (move older revisions to research/changelog.md or git history)
 
 ## Requirements
 

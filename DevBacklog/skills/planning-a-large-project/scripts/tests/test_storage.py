@@ -286,5 +286,63 @@ class HookTests(GitCase):
         self.assertIn("backlog-guard", result.stderr)
 
 
+class DriftAndResumeTests(GitCase):
+    def test_init_and_add_task_stamp_code_baseline(self) -> None:
+        backlog = self.init()
+        head = self.git(self.code, "rev-parse", "HEAD").stdout.strip()[:12]
+        self.assertIn(f"baseline: {head}", (backlog / "tasks/PREP-01.md").read_text(encoding="utf-8"))
+        res = self.backlog(
+            "add-task", "--backlog", str(backlog), "--id", "T01", "--phase", "P0",
+            "--title", "Edit README", "--owns", "README.md",
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn(f"baseline: {head}", (backlog / "tasks/T01.md").read_text(encoding="utf-8"))
+
+    def test_preflight_detects_stale_baseline_and_owned_changes_and_refreshes(self) -> None:
+        (self.code / "src").mkdir()
+        (self.code / "src" / "lib.rs").write_text("pub fn v1() {}\n", encoding="utf-8")
+        self.git(self.code, "add", "src/lib.rs")
+        self.git(self.code, "commit", "-q", "-m", "add lib")
+        backlog = self.init()
+        res = self.backlog(
+            "add-task", "--backlog", str(backlog), "--id", "T01", "--phase", "P0",
+            "--title", "Extend lib", "--owns", "src/lib.rs",
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        ok = self.backlog("preflight", "--backlog", str(backlog), "--task", "T01")
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        self.assertIn("OK    T01", ok.stdout)
+
+        # Code evolves: src/lib.rs is moved/renamed to crates/core/lib.rs and src/ disappears
+        (self.code / "crates" / "core").mkdir(parents=True)
+        self.git(self.code, "mv", "src/lib.rs", "crates/core/lib.rs")
+        if (self.code / "src").is_dir():
+            (self.code / "src").rmdir()
+        self.git(self.code, "commit", "-q", "-m", "move lib")
+
+        drifted = self.backlog("preflight", "--backlog", str(backlog), "--task", "T01")
+        self.assertEqual(drifted.returncode, 1, drifted.stdout)
+        self.assertIn("DRIFT T01", drifted.stdout)
+        self.assertIn("+1 commits", drifted.stdout)
+        self.assertIn("owned paths changed", drifted.stdout)
+        self.assertIn("R100 src/lib.rs crates/core/lib.rs", drifted.stdout)
+        self.assertIn("owns missing parent dir: src/lib.rs", drifted.stdout)
+
+        # Resume also spots STATE code drift
+        resumed = self.backlog("resume", "--backlog", str(backlog), "--task", "T01")
+        self.assertIn("code: DRIFT", resumed.stdout)
+        self.assertIn("preflight T01: NEEDS REVIEW", resumed.stdout)
+
+        # Realign owns and refresh baseline -> preflight passes again
+        t01 = backlog / "tasks/T01.md"
+        t01.write_text(t01.read_text(encoding="utf-8").replace("owns: src/lib.rs", "owns: crates/core/lib.rs"),
+                       encoding="utf-8")
+        ref = self.backlog("update", "--backlog", str(backlog), "--task", "T01", "--refresh-baseline")
+        self.assertEqual(ref.returncode, 0, ref.stdout + ref.stderr)
+        clean = self.backlog("preflight", "--backlog", str(backlog), "--task", "T01")
+        self.assertEqual(clean.returncode, 0, clean.stdout)
+        self.assertIn("OK    T01", clean.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

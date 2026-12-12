@@ -25,6 +25,9 @@ PROVENANCE_ROWS = 20
 BASIS_VALUES = {"script", "read", "executed", "inferred"}
 REPEAT_MIN_LENGTH = 40
 REPEAT_MIN_FILES = 5
+ARCHIVE_WARN_BYTES = 16384
+ARCHIVE_WARN_DONE = 20
+ACTIVE_STATUSES_NO_STUB = {"ready", "in_progress", "review", "awaiting_acceptance", "done"}
 
 
 @dataclass(frozen=True)
@@ -78,10 +81,10 @@ def validate(backlog: Path, templates: Path) -> Report:
     index = check_index(report)
     check_state(report, state, index)
     classes = check_protocol(report)
-    check_plan(report, state, index)
-    check_tasks(report, index)
-    check_checkpoints(report, classes)
-    check_markdown(report, templates)
+    requirements = check_plan(report, state, index)
+    check_tasks(report, state, index, requirements)
+    done_files = check_checkpoints(report, classes, state, index)
+    check_markdown(report, templates, done_files)
     check_tables(report)
     check_files(report)
     return report
@@ -89,56 +92,78 @@ def validate(backlog: Path, templates: Path) -> Report:
 
 def check_index(report: Report) -> list[dict] | None:
     where = "tasks/index.json"
-    if not (report.backlog / where).is_file():
+    index_path = report.backlog / where
+    if not index_path.is_file():
         report.error("index.missing", where, "the task index is missing")
         return None
     try:
-        rows = model.load_index(report.backlog)
+        active_rows = model.load_index(report.backlog)
     except (ValueError, json.JSONDecodeError) as exc:
         report.error("index.json", where, str(exc))
         return None
-    well_formed = []
-    for row in rows:
+    archive_rows: list[dict] = []
+    archive_path = report.backlog / model.ARCHIVE_FILE
+    if archive_path.is_file():
+        try:
+            archive_rows = model.load_archive(report.backlog)
+        except (ValueError, json.JSONDecodeError) as exc:
+            report.error("index.json", model.ARCHIVE_FILE, str(exc))
+            return None
+
+    tagged: list[tuple[str, dict]] = [(where, row) for row in active_rows] + [
+        (model.ARCHIVE_FILE, row) for row in archive_rows
+    ]
+    well_formed: list[tuple[str, dict]] = []
+    for source, row in tagged:
         invalid = model.index_row_errors(row)
         if invalid:
             rule = "index.deps" if invalid == ["deps"] else "index.fields"
-            report.error(rule, where, f"invalid or missing fields: {', '.join(invalid)}")
+            report.error(rule, source, f"invalid or missing fields: {', '.join(invalid)}")
         else:
-            well_formed.append(row)
-    ids = {row["id"] for row in well_formed}
+            well_formed.append((source, row))
+    ids = {row["id"] for _, row in well_formed}
     seen: set[str] = set()
     valid: list[dict] = []
-    for row in well_formed:
+    for source, row in well_formed:
         task_id = row.get("id", "?")
         missing = [field for field in model.INDEX_FIELDS if field not in row]
         if missing:
-            report.error("index.fields", where, f"{task_id}: missing {', '.join(missing)}")
+            report.error("index.fields", source, f"{task_id}: missing {', '.join(missing)}")
             continue
         if task_id in seen:
-            report.error("index.unique", where, f"duplicate id {task_id}")
+            report.error("index.unique", source, f"duplicate id {task_id}")
         seen.add(task_id)
         valid.append(row)
         if row["status"] not in model.STATUSES:
-            report.error("index.status", where, f"{task_id}: unknown status {row['status']!r}")
+            report.error("index.status", source, f"{task_id}: unknown status {row['status']!r}")
+        if source == model.ARCHIVE_FILE and row["status"] != "done":
+            report.error("index.archive", source, f"{task_id}: archived task must have status 'done'")
         if not isinstance(row["deps"], list):
-            report.error("index.deps", where, f"{task_id}: deps must be a list")
+            report.error("index.deps", source, f"{task_id}: deps must be a list")
         else:
             for dep in row["deps"]:
                 if dep not in ids:
-                    report.error("index.deps", where, f"{task_id}: dependency {dep} does not exist")
+                    report.error("index.deps", source, f"{task_id}: dependency {dep} does not exist")
         if row["successor"] is not None and row["successor"] not in ids:
-            report.error("index.successor", where, f"{task_id}: successor {row['successor']} does not exist")
+            report.error("index.successor", source, f"{task_id}: successor {row['successor']} does not exist")
         if not (report.backlog / str(row["task"])).is_file():
-            report.error("index.task", where, f"{task_id}: task file {row['task']} not found")
-        check_index_checkpoint(report, row)
+            report.error("index.task", source, f"{task_id}: task file {row['task']} not found")
+        check_index_checkpoint(report, row, source)
     cycle = find_cycle(valid)
     if cycle:
         report.error("index.cycle", where, "dependency cycle " + " -> ".join(cycle))
+    done_in_active = sum(1 for row in active_rows if isinstance(row, dict) and row.get("status") == "done")
+    size = index_path.stat().st_size
+    if done_in_active >= ARCHIVE_WARN_DONE and size > ARCHIVE_WARN_BYTES:
+        report.warn(
+            "index.archive", where,
+            f"{done_in_active} done tasks in {where} ({size} bytes); run 'backlog.py archive --done' to slim it",
+        )
     return valid
 
 
-def check_index_checkpoint(report: Report, row: dict) -> None:
-    where, task_id, checkpoint = "tasks/index.json", row["id"], row["checkpoint"]
+def check_index_checkpoint(report: Report, row: dict, where: str = "tasks/index.json") -> None:
+    task_id, checkpoint = row["id"], row["checkpoint"]
     if checkpoint is None:
         if row["status"] in ("done", "awaiting_acceptance"):
             report.error("index.checkpoint", where, f"{task_id}: status {row['status']} needs a checkpoint")
@@ -205,7 +230,13 @@ def check_state(report: Report, state: dict[str, list[str]], index: list[dict] |
     if cursor:
         check_cursor(report, cursor, index)
     for key in ("accepted", "recovery"):
-        target = model.pointer(model.first(state, key))
+        raw = model.first(state, key)
+        if key == "accepted" and raw and ";" in raw:
+            report.warn(
+                "state.accepted_history", where,
+                "accepted: lists multiple checkpoints; keep only the latest (history lives in the index)",
+            )
+        target = model.pointer(raw)
         if target and not (report.backlog / target).is_file():
             report.error(f"state.{key}", where, f"{target} not found")
     for target in model.split_list(model.first(state, "read") or ""):
@@ -263,13 +294,18 @@ def check_protocol(report: Report) -> dict[str, bool]:
     return classes
 
 
-def check_plan(report: Report, state: dict[str, list[str]], index: list[dict] | None) -> None:
+def check_plan(report: Report, state: dict[str, list[str]], index: list[dict] | None) -> set[str]:
     where = "PLAN.md"
     path = report.backlog / where
     if not path.is_file():
         report.error("plan.missing", where, "PLAN.md is missing")
-        return
+        return set()
     text = model.read_text(path)
+    if any(line.startswith("Earlier:") for line in text.splitlines()):
+        report.warn(
+            "plan.history", where,
+            "keep only the current revision in PLAN.md; move older revisions to research/ or git history",
+        )
     phases_path = report.backlog / "phases.md"
     phase_text = text + ("\n" + model.read_text(phases_path) if phases_path.is_file() else "")
     requirements = model.table_first_column(text, "Requirements")
@@ -286,13 +322,17 @@ def check_plan(report: Report, state: dict[str, list[str]], index: list[dict] | 
     for requirement in requirements:
         if requirement not in covered:
             flag("plan.coverage", where, f"requirement {requirement} has no task")
+    return set(requirements)
 
 
-def check_tasks(report: Report, index: list[dict] | None) -> None:
+def check_tasks(report: Report, state: dict[str, list[str]], index: list[dict] | None,
+                requirements: set[str]) -> None:
     directory = report.backlog / "tasks"
     if not directory.is_dir():
         return
     rows = {str(row["task"]): row for row in index or []}
+    known_ids = {row["id"] for row in index or []}
+    has_code = model.code_path(state) is not None
     for path in backlog_files(directory, "*.md"):
         where = report.rel(path)
         text = model.read_text(path)
@@ -312,18 +352,50 @@ def check_tasks(report: Report, index: list[dict] | None) -> None:
             for owned in model.split_list(model.first(keys, "owns") or ""):
                 if not model.is_under(owned, root):
                     report.error("task.owns", where, f"owned path {owned} is outside {root}")
+        bkind = model.baseline_kind(model.first(keys, "baseline"))
+        if bkind == "invalid":
+            report.error("task.baseline", where, "baseline must be a git sha, 'stub', or 'none'")
+        elif bkind == "stub" and row["status"] in ACTIVE_STATUSES_NO_STUB:
+            report.error("task.baseline", where, f"stub task cannot be {row['status']}; expand and anchor baseline first")
+        elif bkind == "missing" and row["status"] != "done" and has_code and not row["id"].startswith("PREP-"):
+            report.warn("task.baseline", where, "missing 'baseline:'; record the code sha this task was verified against")
+        if row["status"] != "done":
+            known_unwired, ghosts = model.entry_task_refs(
+                model.first(keys, "entry") or "", known_ids, row["id"], set(row["deps"]), requirements
+            )
+            for ref in known_unwired:
+                report.warn("task.unwired_dep", where, f"entry: names {ref} which is not in deps")
+            for ref in ghosts:
+                report.warn("task.unwired_dep", where, f"entry: names unregistered task {ref}; register it and wire deps")
 
 
-def check_checkpoints(report: Report, classes: dict[str, bool]) -> None:
+def check_checkpoints(report: Report, classes: dict[str, bool], state: dict[str, list[str]],
+                      index: list[dict] | None) -> set[str]:
+    done_ids = {row["id"] for row in index or [] if row["status"] == "done"}
+    cursor_match = model.CURSOR.match(model.first(state, "cursor") or "")
+    cursor_id = cursor_match["task"] if cursor_match else None
+    keep_live = {
+        target for target in (
+            model.pointer(model.first(state, "accepted")),
+            model.pointer(model.first(state, "recovery")),
+        ) if target
+    }
+    done_files: set[str] = {
+        str(row["task"]) for row in index or []
+        if row["status"] == "done" and row["id"] != cursor_id
+    }
     directory = report.backlog / "checkpoints"
     if not directory.is_dir():
-        return
+        return done_files
     for path in backlog_files(directory, "*.md"):
         where = report.rel(path)
         keys = model.parse_keys(model.read_text(path), stop_at_heading=False)
         for key in model.CHECKPOINT_KEYS:
             if key not in keys:
                 report.error("checkpoint.keys", where, f"missing '{key}:'")
+        task_id = (model.first(keys, "task") or "").split(" / ", 1)[0]
+        if task_id in done_ids and task_id != cursor_id and where not in keep_live:
+            done_files.add(where)
         acceptance = model.first(keys, "acceptance")
         if acceptance is None:
             continue
@@ -337,26 +409,44 @@ def check_checkpoints(report: Report, classes: dict[str, bool]) -> None:
             report.error("checkpoint.acceptance", where, f"stop class {match['cls']} is not declared in PROTOCOL")
         elif match["cls"] and classes[match["cls"]]:
             report.error("checkpoint.acceptance", where, f"stop class {match['cls']} requires human acceptance")
+    return done_files
 
 
-def check_markdown(report: Report, templates: Path) -> None:
+def _is_boilerplate_repeat(line: str) -> bool:
+    if line.startswith(("Loaded when:", "#")):
+        return True
+    if line.startswith("|") and line.endswith("|"):
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if all(model.SEPARATOR_CELL.fullmatch(cell) for cell in cells if cell):
+            return True
+        if cells and cells[0] in ("Check", "Step", "Crate", "Source", "#"):
+            return True
+    return False
+
+
+def check_markdown(report: Report, templates: Path, done_files: set[str]) -> None:
     allowed_repeats = template_lines(templates)
     holders: dict[str, set[str]] = {}
     for path in backlog_files(report.backlog, "*.md"):
         where = report.rel(path)
+        immutable = where in done_files
         data = path.read_bytes()
         text = data.decode("utf-8", errors="replace")
         strict = where in BOOT_FILES or where.startswith(("tasks/", "checkpoints/"))
         check_size(report, where, len(data))
         for number, line in enumerate(text.splitlines(), 1):
             if len(line) > LINE_LIMIT:
-                (report.error if strict else report.warn)(
-                    "size.line", where, f"line {number} has {len(line)} characters (limit {LINE_LIMIT})"
-                )
-        check_links(report, path, where, text, strict)
+                if strict:
+                    report.error("size.line", where, f"line {number} has {len(line)} characters (limit {LINE_LIMIT})")
+                elif not immutable:
+                    report.warn("size.line", where, f"line {number} has {len(line)} characters (limit {LINE_LIMIT})")
+        check_links(report, path, where, text, strict, immutable)
+        if immutable:
+            continue
         for line in model.strip_fences(text).splitlines():
             normalized = " ".join(line.split())
-            if len(normalized) >= REPEAT_MIN_LENGTH and normalized not in allowed_repeats:
+            if (len(normalized) >= REPEAT_MIN_LENGTH and normalized not in allowed_repeats
+                    and not _is_boilerplate_repeat(normalized)):
                 holders.setdefault(normalized, set()).add(where)
     for line, files in sorted(holders.items()):
         if len(files) >= REPEAT_MIN_FILES:
@@ -381,7 +471,7 @@ def check_size(report: Report, where: str, size: int) -> None:
         report.error("size.budget", where, f"{size} bytes; budget {budget}")
 
 
-def check_links(report: Report, path: Path, where: str, text: str, strict: bool) -> None:
+def check_links(report: Report, path: Path, where: str, text: str, strict: bool, immutable: bool = False) -> None:
     for target in model.links(text):
         resolved = Path(target) if target.startswith("/") else path.parent / target
         inside = is_inside(resolved, report.backlog)
@@ -395,7 +485,7 @@ def check_links(report: Report, path: Path, where: str, text: str, strict: bool)
             continue
         if where in BOOT_FILES:
             report.error("links.boot", where, f"links {target} ({size} bytes); route it through backlog.py query")
-        elif strict:
+        elif strict and not immutable:
             report.warn("links.large", where, f"links {target} ({size} bytes); say how to read a slice of it")
 
 

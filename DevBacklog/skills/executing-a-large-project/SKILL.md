@@ -5,53 +5,56 @@ description: Use when continuing a substantial project with an existing phased b
 
 # Executing a large project
 
-Advance one verified task boundary at a time.
+Advance one verified task boundary at a time with minimal context load and live-code verification.
 
 ## Start every session
 
-1. Read the backlog's `STATE.md`. If several candidates exist, establish the authoritative one first. If no
-   backlog exists, use `planning-a-large-project`.
-2. Read the [contract](../planning-a-large-project/references/contract.md), then the files on STATE's `read:`
-   line. Read anything else only when the active task links it. Query the index and bulk tables with
-   `backlog.py query` instead of opening them.
-3. Run `python3 -B <tool> validate --backlog <backlog>`, where `<tool>` is the path on PROTOCOL's `authority:`
-   line, and also `doctor` when storage is `orphan-worktree`. Reconcile STATE, the task record and the actual
-   artifacts before changing anything. Follow [recovery](references/recovery.md) when they disagree, after an
-   interruption, or for a legacy backlog.
+1. **One-call boot**: run `python3 -B <tool> resume --backlog <backlog>`, where `<tool>` is on `PROTOCOL.md`'s
+   `authority:` line (or sibling `planning-a-large-project/scripts/backlog.py`). If no backlog exists, use
+   `planning-a-large-project`.
+2. **Load only the active set**: read `PROTOCOL.md` and the active task on `STATE.md`'s `read:` line. Read
+   `PLAN.md`, checkpoints or linked records only when the active step needs them. Slice `tasks/index.json`
+   and CSVs with `backlog.py query`. Read the [contract](../planning-a-large-project/references/contract.md)
+   only for non-template authoring, `validate` errors, replanning, closeout or legacy migration.
+3. **Reconcile**: if `resume` reports errors, `code: DRIFT`, an interruption or artifact disagreement, read
+   [recovery](references/recovery.md) before changing anything.
 
-Run code analysis, builds and tests in the code worktree named on STATE's `code:` line. Write backlog files
-only in the backlog directory. Never stage backlog files in the code worktree.
+Analyze, build and test only in the code worktree (`STATE.md` `code:`). Write backlog files only in the
+backlog directory.
 
-## Execute the task
+## Pre-flight gate (`planned` or drifted tasks)
+
+Before starting any `planned` task — or when `resume` / `preflight` flags `stub`, missing/stale `baseline:`,
+missing `owns:` parent or unwired `entry:` deps:
+
+1. Verify live code against `owns:`, required prerequisites (traits, modules, interfaces, predecessor outputs)
+   and `PROTOCOL.md` `invariants:`.
+2. **Aligned**: anchor to HEAD and start via
+   `backlog.py update --backlog <backlog> --task <ID> --refresh-baseline --status in_progress --cursor-step <ID>.1`.
+3. **Drifted or missing prerequisite**: stop before coding, mark `needs_replan` via `backlog.py update`, and
+   replan with `planning-a-large-project`.
+
+## Execute and close a task boundary
 
 | Point | Required action |
 | --- | --- |
-| Entry | Confirm predecessor acceptance, inputs, baseline and permissions; save `in_progress` in the index and STATE. |
-| Work | Follow the ordered steps and domain requirements; check off steps and record operation IDs as work happens. |
-| Review | Compare the actual outputs with the task's exit, its checks, its scope and the successor's entry conditions. |
-| Acceptance | Apply PROTOCOL's stop classes, write the checkpoint, update the index, then write STATE last. |
+| Entry | Pass pre-flight; confirm predecessor acceptance and authorization; set `in_progress` via `backlog.py update`. |
+| Work | Follow steps and domain rules; check off steps and log operation IDs in `## Record`. |
+| Review | Verify outputs against `outcome:`, `owns:`, `checks:`, `PROTOCOL.md` `invariants:` and successor entry. |
+| Acceptance | Apply `PROTOCOL.md` stop classes, write checkpoint, update index + `STATE.md`, and run `validate`. |
 
-At every task boundary:
+At every boundary:
 
-1. Record check results bound to the outputs being accepted; a result from before the last edit does not count.
-2. For Git code, run `backlog.py sync --backlog <backlog> --write`; add `--pin <task>` at acceptance.
-   Otherwise record PROTOCOL's artifact revision, checksum or receipt.
-3. Write the checkpoint from `assets/templates/checkpoint.md`, and quote any human approval verbatim. When a
-   stop class requires a human, the task stays `awaiting_acceptance` and work on it waits for the user's answer.
-4. Update the index, then STATE, then run `validate` and fix every error.
+1. Bind check results to final outputs (checks before the last edit do not count).
+2. In git, run `backlog.py sync --backlog <backlog> --write` (add `--pin <task>` at acceptance).
+3. Write `checkpoints/<ID>.md` from `assets/templates/checkpoint.md`, citing PROTOCOL check profile names
+   rather than copying full commands. Quote human acceptance verbatim; stop in `awaiting_acceptance` when a
+   stop class requires a human.
+4. **Propagate topology/invariant changes**: if this task split/renamed paths or added a repo-wide
+   convention, update `PROTOCOL.md` `invariants:` and run `backlog.py preflight --all`.
+5. **Write order**: evidence → task record → checkpoint → `backlog.py update` (single latest `accepted:`;
+   minimal `read:`: `PROTOCOL.md, tasks/<next>.md`) → `backlog.py validate --backlog <backlog>` (0 errors).
+6. At phase boundaries (or on `index.archive` warning), run `backlog.py archive --backlog <backlog> --done`.
 
-Failed checks keep the task in `review` or `blocked`. After acceptance, check the successor's entry conditions
-and continue within PROTOCOL's authorization and session rule. If a contract is missing or wrong,
-reopen planning for that work. Preserve unrelated changes.
-
-## End a session or finish the project
-
-Before context runs short, save a recovery or boundary checkpoint as described in
-[recovery](references/recovery.md): the unfinished step, the artifact identity, running operations and the
-next action. When every task is accepted, follow the contract's closeout. A session ending is not project
-completion.
-
-## Common mistakes
-
-- "The handoff says it is done": check the claim against artifacts and checkpoints first.
-- Opening a large evidence file to find one row: use `backlog.py query --csv <file> --where <column>=<value>`.
+Failed checks keep the task in `review` or `blocked`. Preserve unrelated changes. Before context runs short,
+persist per [recovery](references/recovery.md). At project end, follow the contract's closeout section.

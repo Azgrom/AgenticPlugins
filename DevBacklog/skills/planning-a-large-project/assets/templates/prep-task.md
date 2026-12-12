@@ -4,6 +4,7 @@ Loaded when: executing or reviewing PREP-01. Up: [STATE](../STATE.md)
 
 outcome: PLAN, PROTOCOL, task contracts and index ready for the first executable task
 requirements: none
+baseline: <<BASELINE>>
 entry: the user's request, recorded under PROTOCOL's authorization
 owns: STATE.md, PLAN.md, PROTOCOL.md, tasks/, research/, evidence/, checkpoints/
 excludes: project artifacts outside the backlog

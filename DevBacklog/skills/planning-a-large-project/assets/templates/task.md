@@ -4,11 +4,12 @@ Loaded when: executing or reviewing {id}. Up: [STATE](../STATE.md)
 
 outcome: {what exists when this task is done}
 requirements: {requirement IDs from PLAN, obligation IDs}
-entry: {predecessor checkpoint, inputs and their versions}
+baseline: {code sha12 (YYYY-MM-DD), stub, or none}
+entry: {predecessor IDs — also listed in tasks/index.json deps — and verified inputs}
 owns: {paths this task may change}
 excludes: {what must stay unchanged}
 context: {path — the question it answers}
-checks: {PROTOCOL profile} + {task-specific command → expected result}
+checks: {PROTOCOL profile names} + {task-specific delta command → expected result}
 exit: checkpoint checkpoints/{id}.md; successor {id or none}
 
 ## Steps

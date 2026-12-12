@@ -447,6 +447,116 @@ class QueryAndCostTests(BacklogCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("resume set", result.stdout)
         self.assertIn("STATE.md", result.stdout)
+        self.assertNotIn("references/contract.md", result.stdout)
+
+
+class DriftAndTokenEconomyTests(BacklogCase):
+    def test_wrapped_key_continuations_are_parsed(self) -> None:
+        self.add_task("T01", owns="src/a.rs,\n  ../outside/b.rs", root="src")
+        self.assertFinding(self.validate(), "ERROR", "task.owns")
+
+    def test_stub_task_valid_while_planned_but_rejected_when_active(self) -> None:
+        res = run_backlog(
+            "add-task", "--backlog", str(self.backlog),
+            "--id", "T01", "--phase", "P0", "--title", "Future work", "--stub",
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("baseline: stub", self.read("tasks/T01.md"))
+        self.assertEqual(self.validate().returncode, 0)
+        res = run_backlog("update", "--backlog", str(self.backlog), "--task", "T01", "--status", "in_progress")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertFinding(self.validate(), "ERROR", "task.baseline")
+
+    def test_invalid_baseline_format_errors(self) -> None:
+        self.add_task("T01")
+        self.replace("tasks/T01.md", "entry: ", "baseline: not-a-sha\nentry: ")
+        self.assertFinding(self.validate(), "ERROR", "task.baseline")
+
+    def test_unwired_and_ghost_entry_deps_warn(self) -> None:
+        self.add_task("T01")
+        self.add_task("T02")
+        self.replace("tasks/T02.md", "entry: predecessor accepted", "entry: T01 and GHOST-01 accepted; RFC 8554, SP 800-208")
+        result = self.validate()
+        self.assertIn("WARN task.unwired_dep tasks/T02.md: entry: names T01", result.stdout)
+        self.assertIn("WARN task.unwired_dep tasks/T02.md: entry: names unregistered task GHOST-01", result.stdout)
+        self.assertNotIn("8554", result.stdout)
+        self.assertNotIn("208", result.stdout)
+
+    def test_accepted_history_and_plan_history_warn(self) -> None:
+        cp1 = self.add_checkpoint("T01", "policy boundary")
+        self.replace("STATE.md", "accepted: none", f"accepted: {cp1} (12-10); checkpoints/OLD.md (12-09)")
+        self.write("PLAN.md", self.read("PLAN.md") + "\nEarlier: 0 — old rev\n")
+        result = self.validate()
+        self.assertFinding(result, "WARN", "state.accepted_history")
+        self.assertFinding(result, "WARN", "plan.history")
+
+    def test_update_mutates_index_and_state_atomically(self) -> None:
+        res = run_backlog(
+            "add-task", "--backlog", str(self.backlog),
+            "--id", "T01", "--phase", "P0", "--title", "First task", "--deps", "PREP-01",
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        cp = self.add_checkpoint("PREP-01", "policy boundary")
+        res = run_backlog(
+            "update", "--backlog", str(self.backlog), "--task", "PREP-01",
+            "--status", "done", "--checkpoint", cp, "--successor", "T01",
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        res = run_backlog(
+            "update", "--backlog", str(self.backlog), "--task", "T01",
+            "--status", "in_progress", "--cursor-step", "T01.1",
+            "--lifecycle", "executing", "--accepted", f"{cp} (2026-12-12)",
+            "--next", "Execute T01.1", "--read", "PROTOCOL.md, tasks/T01.md",
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(self.validate().returncode, 0, self.validate().stdout)
+        self.assertIn("cursor: P0 / T01 / T01.1 — in_progress", self.read("STATE.md"))
+
+    def test_archive_moves_done_tasks_and_preserves_dependency_graph(self) -> None:
+        cp = self.add_checkpoint("PREP-01", "policy boundary")
+        self.add_task("T01", status="in_progress", deps=["PREP-01"])
+        rows = self.index()
+        rows[0]["status"] = "done"
+        rows[0]["checkpoint"] = cp
+        self.save_index(rows)
+        self.replace("STATE.md", "P0 / PREP-01 / PREP-01.1 — in_progress", "P0 / T01 / T01.1 — in_progress")
+        res = run_backlog("archive", "--backlog", str(self.backlog), "--done")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("moved 1 done task(s)", res.stdout)
+        self.assertEqual([r["id"] for r in self.index()], ["T01"])
+        archived = json.loads(self.read("tasks/archive.json"))
+        self.assertEqual([r["id"] for r in archived], ["PREP-01"])
+        self.assertEqual(self.validate().returncode, 0, self.validate().stdout)
+        q = run_backlog("query", "--backlog", str(self.backlog), "--task", "T01")
+        self.assertEqual(q.returncode, 0, q.stderr)
+        self.assertIn("dependency PREP-01: done", q.stdout)
+
+    def test_archive_rejects_non_done_row_on_validate(self) -> None:
+        self.write("tasks/T09.md", task_text("T09", "none", "src/"))
+        self.write("tasks/archive.json", json.dumps([{
+            "id": "T09", "phase": "P0", "title": "Not done", "task": "tasks/T09.md",
+            "deps": [], "status": "planned", "successor": None, "checkpoint": None,
+        }]))
+        self.assertFinding(self.validate(), "ERROR", "index.archive")
+
+    def test_validate_caps_repetitive_warnings_unless_all_warnings(self) -> None:
+        for i in range(8):
+            self.write(f"research/long{i}.md", f"unique-note-{i}-" + "x" * 450 + "\n")
+        capped = run_backlog("validate", "--backlog", str(self.backlog))
+        self.assertIn("WARN suppressed (3 more: size.line=+3)", capped.stdout)
+        full = run_backlog("validate", "--backlog", str(self.backlog), "--all-warnings")
+        self.assertNotIn("WARN suppressed", full.stdout)
+        self.assertEqual(full.stdout.count("WARN size.line "), 8)
+        summary = run_backlog("validate", "--backlog", str(self.backlog), "--summary")
+        self.assertIn("WARN summary: size.line=8", summary.stdout)
+
+    def test_resume_and_preflight_on_directory_backlog(self) -> None:
+        res = run_backlog("resume", "--backlog", str(self.backlog))
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("validate: 0 errors, 0 warnings", res.stdout)
+        self.assertIn("preflight PREP-01: ok", res.stdout)
+        pf = run_backlog("preflight", "--backlog", str(self.backlog), "--all")
+        self.assertEqual(pf.returncode, 0, pf.stdout)
 
 
 if __name__ == "__main__":

@@ -205,3 +205,61 @@ def separation(backlog: Path, code: Path, expected: str) -> list[tuple[str, str]
     if remote and remote != allowed:
         results.append(("WARN", f"the backlog branch tracks remote {remote}, which is not backlog.allowedRemote"))
     return results
+
+
+def _path_overlaps(changed: str, target: str) -> bool:
+    c = changed.rstrip("/")
+    t = target.rstrip("/")
+    return c == t or c.startswith(t + "/") or t.startswith(c + "/")
+
+
+def code_drift(code: Path, baseline: str | None, owns_paths: list[str] | None = None) -> dict:
+    """Compare a task's baseline commit and concrete owns: paths against the live code worktree."""
+    top = toplevel(code)
+    head = git(top, "rev-parse", "HEAD").stdout.strip()
+    paths = owns_paths or []
+    result: dict = {
+        "head": head[:12],
+        "status": "aligned",
+        "ahead": 0,
+        "behind": 0,
+        "changed_total": 0,
+        "owned_changes": [],
+        "missing_parents": [],
+    }
+    for rel in paths:
+        full = top / rel
+        if not full.exists() and not full.parent.exists():
+            result["missing_parents"].append(rel)
+
+    if not baseline:
+        result["status"] = "unanchored"
+        return result
+
+    verified = git(top, "rev-parse", "--verify", "--quiet", f"{baseline}^{{commit}}", check=False)
+    if verified.returncode != 0:
+        result["status"] = "unknown_commit"
+        return result
+    base_full = verified.stdout.strip()
+    if base_full == head:
+        return result
+
+    ahead = int(git(top, "rev-list", "--count", f"{base_full}..HEAD").stdout.strip() or "0")
+    behind = int(git(top, "rev-list", "--count", f"HEAD..{base_full}").stdout.strip() or "0")
+    result["ahead"] = ahead
+    result["behind"] = behind
+    result["status"] = "diverged" if behind > 0 else "stale"
+
+    diff = git(top, "diff", "--name-status", "-M", f"{base_full}..HEAD", check=False).stdout.splitlines()
+    result["changed_total"] = len(diff)
+    owned_changes: list[str] = []
+    for entry in diff:
+        parts = entry.split("\t")
+        if len(parts) < 2:
+            continue
+        code_flag = parts[0]
+        touched = parts[1:]
+        if any(_path_overlaps(item, target) for item in touched for target in paths):
+            owned_changes.append(" ".join(parts))
+    result["owned_changes"] = owned_changes
+    return result
