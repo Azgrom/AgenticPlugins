@@ -333,7 +333,7 @@ def run(skill, baseline=None):
         checks += 1
     inventory = {str(f.relative_to(skill)) for f in (skill / 'references').rglob('*')
                  if f.is_file() and f.suffix in ('.md', '.json')}
-    inventory.add('../language/SKILL.md')
+    inventory.add('../documentation-language/SKILL.md')
     assert inventory == set(paths), 'Index inventory incomplete'
     checks += 1
     root = load(plugin / 'plugin.json')
@@ -345,7 +345,7 @@ def run(skill, baseline=None):
     assert re.fullmatch(r'\d+\.\d+\.\d+', root['version']), 'Version must be strict semver'
     # The manifest name is a platform-assigned ID; the checkout folder name is not constrained.
     assert sorted(str(f.relative_to(plugin)) for f in plugin.glob('skills/*/SKILL.md')) == [
-        'skills/instructions/SKILL.md', 'skills/language/SKILL.md'
+        'skills/documentation-language/SKILL.md', 'skills/instructions/SKILL.md'
     ], 'Discovered skill set changed'
     assert overlay['skills'] == './skills', 'Unexpected skill discovery route'
     for key in ('logo', 'composerIcon'):

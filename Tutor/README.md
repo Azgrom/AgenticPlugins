@@ -20,11 +20,11 @@ habilidade principal. O campo `name` dos manifestos mantém o identificador téc
 
 ## Arquitetura
 
-O pacote disponibiliza duas habilidades: [instructions](skills/instructions/SKILL.md),
-para tutoria, e [language](skills/language/SKILL.md), para redação e revisão de
-documentação. Ambas são descobertas em `skills`; o manifesto de compatibilidade
-do Codex aponta para esse diretório. O tutor encaminha pedidos de documentação,
-relatórios e comentários explicativos no código à habilidade `language`.
+O pacote disponibiliza [instructions](skills/instructions/SKILL.md) para tutoria e
+[documentation-language](skills/documentation-language/SKILL.md) para redação e
+revisão de documentação, relatórios e comentários explicativos no código.
+O manifesto de compatibilidade do Codex aponta para o diretório `skills`, onde
+ambas as habilidades são descobertas.
 
 O ponto de entrada de `instructions` encaminha as solicitações de tutoria a módulos
 de referência específicos:
@@ -49,8 +49,8 @@ O carregamento segue a divulgação progressiva descrita na
 descoberta, ponto de entrada com CORE na ativação e referências sob demanda.
 O ponto de entrada separa entregas, políticas condicionais e perfis de exame,
 com links diretos aos módulos. As rotas são alternativas; uma referência só é
-carregada quando seu gatilho se aplica. `language` concentra as orientações de
-documentação e é consultada por referência, sem copiar suas regras para o tutor.
+carregada quando seu gatilho se aplica. O tutor encaminha pedidos de redação e
+revisão de documentação a `documentation-language`, sem duplicar suas regras.
 
 A recuperação de informações externas segue o
 [roteamento de fontes acadêmicas](skills/instructions/references/operations/academic_sources.md).
@@ -85,7 +85,7 @@ com o ambiente hospedeiro.
 | [plugin.json](plugin.json) | Identidade do plugin e metadados da interface OpenAI |
 | [.codex-plugin/plugin.json](.codex-plugin/plugin.json) | Manifesto do plugin para Codex e descoberta de habilidades |
 | [skills/instructions/SKILL.md](skills/instructions/SKILL.md) | Ponto de entrada da habilidade e roteamento condicional |
-| [skills/language/SKILL.md](skills/language/SKILL.md) | Redação e revisão da linguagem da documentação |
+| [skills/documentation-language/SKILL.md](skills/documentation-language/SKILL.md) | Redação e revisão da linguagem da documentação |
 | [agents/openai.yaml](skills/instructions/agents/openai.yaml) | Metadados de apresentação da habilidade |
 | [references/operations](skills/instructions/references/operations/) | Políticas de evidências, contexto, estado, ferramentas e respostas |
 | [references/knowledge](skills/instructions/references/knowledge/) | Métodos de ensino, orientação de pesquisa, currículos e perfis de provas |

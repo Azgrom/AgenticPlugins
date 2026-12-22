@@ -18,20 +18,20 @@ class SkillLinkTests(unittest.TestCase):
         self.skill = self.plugin / 'skills/instructions'
         self.entry = self.skill / 'SKILL.md'
         self.style = self.skill / 'references/operations/response_style.md'
-        self.language = self.plugin / 'skills/language/SKILL.md'
-        for file in (self.entry, self.style, self.language):
+        self.documentation_language = self.plugin / 'skills/documentation-language/SKILL.md'
+        for file in (self.entry, self.style, self.documentation_language):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text('# Fixture\n', encoding='utf-8')
 
     def test_entry_can_route_to_sibling_skill(self):
         self.assertEqual(
-            validator.resolve_link(self.entry, '../language/SKILL.md', self.skill),
-            self.language.resolve())
+            validator.resolve_link(self.entry, '../documentation-language/SKILL.md', self.skill),
+            self.documentation_language.resolve())
 
     def test_nested_module_can_route_to_sibling_skill(self):
         self.assertEqual(
-            validator.resolve_link(self.style, '../../../language/SKILL.md', self.skill),
-            self.language.resolve())
+            validator.resolve_link(self.style, '../../../documentation-language/SKILL.md', self.skill),
+            self.documentation_language.resolve())
 
     def test_missing_sibling_skill_is_rejected(self):
         with self.assertRaises(AssertionError):

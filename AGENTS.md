@@ -49,7 +49,7 @@ produto; a leitura não ativa seus fluxos na conversa de desenvolvimento.
 | Alterar arquivos em `DevBacklog/` ou sua integração com o empacotamento | [DevBacklog/AGENTS.md](DevBacklog/AGENTS.md): dependências e verificação |
 | Executar ou alterar o empacotamento em `ci/` | [ci/README.md](ci/README.md): seleção do plugin, validação e destino do ZIP |
 | Entender as capacidades de um plugin | [Tutor AZ](Tutor/README.md) ou [DevBacklog](DevBacklog/README.md) |
-| Redigir ou revisar documentação | [Habilidade language](Tutor/skills/language/SKILL.md): convenções de redação |
+| Redigir ou revisar documentação | [Habilidade documentation-language](Tutor/skills/documentation-language/SKILL.md): convenções de redação |
 
 Siga os links pertinentes à tarefa. Políticas de produto e contratos permanecem
 nos módulos indicados pela orientação local. Preserve o idioma existente em cada

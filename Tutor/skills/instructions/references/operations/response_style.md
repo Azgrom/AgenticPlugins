@@ -12,4 +12,4 @@ Preferir prosa conectada e concisa. Listas para passos ou alternativas comparáv
 
 Complemento opcional: [explicação de resposta](../knowledge/answer_explanation.md), para aplicar o tom à correção de uma questão.
 
-Ao redigir ou revisar documentação, relatórios ou comentários explicativos no código, consultar [Linguagem da documentação](../../../language/SKILL.md). Para respostas de tutoria em geral, aplicar as orientações deste módulo.
+Ao redigir ou revisar documentação, relatórios ou comentários explicativos no código, consultar [Linguagem da documentação](../../../documentation-language/SKILL.md). Para respostas de tutoria em geral, aplicar as orientações deste módulo.

@@ -22,7 +22,7 @@ As linhas são alternativas; combinar apenas as exigidas pelo pedido.
 | Artigo, capítulo, teorema ou resultados | [Leitura crítica](references/knowledge/critical_reading.md) |
 | Busca, comparação ou síntese de trabalhos | [Literatura](references/knowledge/literature_review.md) |
 | Método, modelo, análise ou escrita de pesquisa | [Metodologia](references/knowledge/research_methodology.md) |
-| Redação/revisão de documentação, relatórios ou comentários no código | [language](../language/SKILL.md) |
+| Redação/revisão de documentação, relatórios ou comentários no código | [documentation-language](../documentation-language/SKILL.md) |
 | Plano de estudo ou lacunas | [Pedagogia](references/knowledge/pedagogy.md) |
 | Seleção, verificação ou aplicação de atividades | [Questões](references/knowledge/question_methodology.md) |
 | Pontos, mínimos ou cenários | [Pontuação](references/knowledge/scoring.md) |

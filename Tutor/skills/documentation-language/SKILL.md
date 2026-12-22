@@ -1,5 +1,5 @@
 ---
-name: language
+name: documentation-language
 description: Redija e revise documentação com linguagem formal, clara e concisa. Use ao redigir ou editar READMEs, guias, documentação de APIs, documentos de projeto, registros de decisão, relatórios ou comentários explicativos no código-fonte, e ao revisar o tom, a precisão ou afirmações sem fundamento na documentação.
 ---
 

@@ -7,7 +7,7 @@ Antes de salvar versão: validar formato de pacote, referências, esquemas, dado
 | Risco | Casos condicionais |
 |---|---|
 | Resposta avulsa, contexto, correta/marcada e tom | [atendimento avulso](cases/standalone_response.json) |
-| Documentação, linguagem e preservação de contratos | [roteamento para language](cases/language_routing.json) |
+| Documentação, linguagem e preservação de contratos | [roteamento para documentation-language](cases/language_routing.json) |
 | Graduação/pós-graduação, fontes, método e confronto de entendimento | [tutoria acadêmica](cases/academic_tutoring.json) |
 | Origem, chave e elementos essenciais | [autenticidade](cases/authenticity.json) |
 | Banco fechado, autoria e auxílio proibido | [certificação](cases/certification_security.json) |

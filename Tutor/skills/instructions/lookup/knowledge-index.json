@@ -1,14 +1,14 @@
 {
   "files": [
     {
-      "name": "language",
-      "path": "../language/SKILL.md",
+      "name": "documentation-language",
+      "path": "../documentation-language/SKILL.md",
       "read_when": "Ao redigir ou revisar documentação, relatórios ou comentários explicativos no código."
     },
     {
       "name": "language_routing_2026_10_28.json",
       "path": "references/evals/results/language_routing_2026_10_28.json",
-      "read_when": "Somente ao auditar a correção de roteamento para language."
+      "read_when": "Somente ao auditar a correção de 2026-10-28 no roteamento de pedidos de documentação."
     },
     {
       "name": "CORE.md",
@@ -418,7 +418,7 @@
     {
       "name": "language_routing.json",
       "path": "references/evals/cases/language_routing.json",
-      "read_when": "Somente ao testar documentação e roteamento para language."
+      "read_when": "Somente ao testar documentação e roteamento para documentation-language."
     },
     {
       "name": "context_structure_2026_10_28.json",
