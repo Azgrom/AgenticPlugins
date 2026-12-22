@@ -1,0 +1,7 @@
+[
+  ["baseline", "Record live artifacts, environment, dependencies, checks and inherited failures"],
+  ["study", "Cite authoritative sources and record conflicts, uncertainty and consequences"],
+  ["design", "Specify reuse, scope, owners, invariants, interfaces and acceptance methods"],
+  ["decompose", "Wire prerequisites and coverage, verify immediate contracts and stub distant work"],
+  ["readiness", "Validate the graph and verify entry to the first authorized step"]
+]

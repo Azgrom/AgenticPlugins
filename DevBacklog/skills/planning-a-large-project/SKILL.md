@@ -1,6 +1,6 @@
 ---
 name: planning-a-large-project
-description: Use when a substantial project needs a researched, phased plan that can survive multiple sessions, when an existing project backlog needs replanning after requirements, code topology or prerequisites change, or when an existing backlog must move out of a code branch.
+description: Use when a substantial project needs a researched, phased plan that can survive multiple sessions, when an existing project backlog needs replanning after requirements, code topology or prerequisites change, when an existing backlog must move out of a code branch, or for explicit ledger v4 planning, consolidation and migration.
 ---
 
 # Planning a large project
@@ -8,7 +8,30 @@ description: Use when a substantial project needs a researched, phased plan that
 Prepare or realign a backlog that another session can execute without conversation history. Planning fixes
 evidence, task boundaries, prerequisites and sequence; execution follows `executing-a-large-project`.
 
-## Start or resume
+## Select the contract first
+
+Use the packaged scripts in this skill. For an existing root run
+`python3 -B scripts/ledger.py version --ledger PATH`. Stop on a mismatch, ambiguous root or
+unfinished publication. Follow [recovery](references/recovery-v4.md). Never infer the writer
+from a branch name, a cursor or the major version alone.
+
+- **Backlog v3** uses the default workflow below. Keep new work here while the execution
+  and review clients still depend on v3.
+- **Ledger v3** uses [the original ledger contract](references/ledger-v3.md) and
+  `ledger.py` with `--ledger`. Preserve its authority, evidence and storage.
+- **Ledger v4** requires an explicit request for creation or upgrade. Follow the
+  [v4 planner and API](references/v4.md). Use `plan.py next`, then `context --id STEP`.
+  Verify authorization and all preparation gates below. Record requirements within the
+  owning wave, create each parent with its first child, and expand stubs only after live
+  verification. Check `impact` before a scoped replan and `validate` after publication.
+  Stop on a missing prerequisite, oversized mandatory brief or pending human decision.
+  Give execution the exact root, API version and selected step only when its client
+  supports that version. Never synthesize a v3 cursor for v4.
+
+For an explicit upgrade use the [migration procedure](references/recovery-v4.md).
+Preserve the user's scope and unresolved decisions. A dry run grants no authorization.
+
+## Start or resume a backlog v3 project
 
 1. **Existing backlog**: run `python3 -B <skill dir>/scripts/backlog.py resume --backlog <backlog>` (and
    `preflight --all` when replanning) to see state, live code drift and unwired dependencies. Preserve

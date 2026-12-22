@@ -1,0 +1,25 @@
+{
+  "api": "4.0",
+  "discovery": {"version": 4, "variant": "ledger", "api": "4.0"},
+  "eligibility": {"step": "audio/study/read", "eligible": true, "blockers": []},
+  "context": {"step": "audio/study/read", "session": "fixture"},
+  "claim": {"owner": "fixture", "ttl": 60},
+  "checked_write": {
+    "state": {"status": "finished", "observation": "Verified inventory"},
+    "evidence": {
+      "command": "review inventory", "exit": 0, "counts": {"verified": 1},
+      "inputs": "fixture-v1", "outputs": "inventory-v1",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "accept": {"approval": "policy boundary", "review": "Synthetic fixture checks passed"},
+  "receipt": {
+    "need": "Trace inputs", "approach": "Read inventory", "change": "Recorded verified sources",
+    "reviewer": "fixture", "obligations": {}, "retire": [],
+    "owners": [
+      {"kind": "domain", "link": "knowledge/audio.md#Inputs", "source": "inventory-v1", "uncertainty": "fixture only"}
+    ]
+  },
+  "recover": {"recovered": false},
+  "abandon": {"reason": "Confirmed fixture process has stopped"}
+}

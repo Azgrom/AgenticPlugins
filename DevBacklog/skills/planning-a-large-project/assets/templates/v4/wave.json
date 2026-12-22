@@ -1,0 +1,15 @@
+{
+  "wave": {
+    "id": "audio", "title": "Inventory audio", "aliases": [],
+    "requirements": {"audio.inventory": "Every input has a source and verification method"}
+  },
+  "task": {
+    "id": "audio/study", "title": "Review inputs", "aliases": [],
+    "requires": [], "prefers": [], "baseline": "stub",
+    "covers": ["audio.inventory"], "checks": ["review inventory"]
+  },
+  "steps": [
+    {"id": "audio/study/read", "title": "Record sources and uncertainty", "aliases": [],
+     "owns": ["reports/audio.md"], "after": []}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "authorization": "Prepare the plan within the requested scope",
+  "human": true,
+  "constraints": ["No deployment, publication or scope changes"],
+  "checks": ["validate"]
+}

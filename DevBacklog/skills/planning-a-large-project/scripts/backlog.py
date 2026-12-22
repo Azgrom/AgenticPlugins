@@ -628,6 +628,9 @@ def query_csv(path: Path, where: list[str], columns: str | None) -> int:
 
 def cmd_query(args: argparse.Namespace) -> int:
     backlog = Path(args.backlog).resolve()
+    if (backlog / "ledger.json").exists():
+        from plan import compatible
+        return compatible(backlog, args)
     if args.csv:
         return query_csv(backlog / args.csv, args.where or [], args.columns)
     rows = model.load_all_index(backlog)
@@ -789,6 +792,15 @@ COMMANDS = {
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.command in ("update", "add-task", "archive") or (
+                args.command == "sync" and (args.write or args.pin)):
+            from core.legacy import probe
+            from core.storage import locked, require
+            root = Path(args.backlog).resolve()
+            probe(root)
+            with locked(root):
+                require(probe(root)["variant"] == "backlog", "writer.variant", "expected backlog v3")
+                return COMMANDS[args.command](args)
         return COMMANDS[args.command](args)
     except (storage.StorageError, ValueError, OSError, csv.Error) as exc:
         print(f"error: {exc}", file=sys.stderr)

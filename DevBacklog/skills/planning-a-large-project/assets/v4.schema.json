@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DevBacklog 4.0 root descriptor",
+  "type": "object",
+  "required": ["version", "api", "fingerprint", "name", "profile", "code", "objective", "prep"],
+  "properties": {
+    "version": {"const": 4},
+    "api": {"const": "4.0"},
+    "fingerprint": {"$ref": "#/$defs/hash"},
+    "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,89}$"},
+    "profile": {"enum": ["directory", "orphan-worktree"]},
+    "code": {"type": ["string", "null"]},
+    "objective": {"type": "string", "minLength": 1},
+    "prep": {"type": ["string", "null"]},
+    "source": {"enum": ["ledger", "backlog"]},
+    "source_hash": {"$ref": "#/$defs/hash"}
+  },
+  "$defs": {
+    "hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "list": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "hashes": {"type": "object", "additionalProperties": {"$ref": "#/$defs/hash"}},
+    "record": {
+      "type": "object", "required": ["id", "title", "aliases"],
+      "properties": {
+        "id": {"type": "string"}, "title": {"type": "string", "minLength": 1},
+        "aliases": {"$ref": "#/$defs/list"}, "docs": {"$ref": "#/$defs/list"},
+        "policy": {"$ref": "#/$defs/policy"}
+      }
+    },
+    "wave": {
+      "allOf": [{"$ref": "#/$defs/record"}], "required": ["requirements"],
+      "properties": {"requirements": {"type": "object", "additionalProperties": {"type": "string"}}}
+    },
+    "task": {
+      "allOf": [{"$ref": "#/$defs/record"}],
+      "required": ["requires", "prefers", "covers", "baseline", "checks"],
+      "properties": {
+        "requires": {"$ref": "#/$defs/list"}, "prefers": {"$ref": "#/$defs/list"},
+        "covers": {"$ref": "#/$defs/list"}, "checks": {"$ref": "#/$defs/list"},
+        "research": {"$ref": "#/$defs/list"}, "obligations": {"$ref": "#/$defs/list"},
+        "baseline": {"type": "string", "pattern": "^(none|stub|[a-f0-9]{7,40})$"},
+        "children": {"type": "array", "items": {
+          "type": "object", "required": ["path", "owner", "input", "output", "task", "proof"]
+        }}
+      }
+    },
+    "step": {
+      "allOf": [{"$ref": "#/$defs/record"}], "required": ["after", "owns"],
+      "properties": {"after": {"$ref": "#/$defs/list"}, "owns": {"$ref": "#/$defs/list"}}
+    },
+    "policy": {
+      "type": "object", "required": ["authorization", "human", "checks", "constraints"],
+      "additionalProperties": false,
+      "properties": {
+        "authorization": {"type": "string"}, "human": {"type": "boolean"}, "allowed": {"type": "boolean"},
+        "checks": {"$ref": "#/$defs/list"}, "constraints": {"$ref": "#/$defs/list"}, "docs": {"$ref": "#/$defs/list"}
+      }
+    },
+    "state": {
+      "type": "object", "required": ["status", "run"],
+      "properties": {
+        "run": {"type": ["string", "null"]}, "evidence": {"$ref": "#/$defs/hash"},
+        "status": {"enum": ["planned", "ready", "blocked", "in_progress", "review", "awaiting_acceptance",
+                           "needs_replan", "suspended", "finished"]}
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["step", "run", "command", "exit", "counts", "log_sha256", "inputs", "outputs", "work", "code"],
+      "properties": {"work": {"$ref": "#/$defs/hash"}, "log_sha256": {"$ref": "#/$defs/hash"}, "exit": {"type": "integer"}}
+    },
+    "checkpoint": {
+      "type": "object", "required": ["task", "acceptance", "snapshot", "evidence"],
+      "properties": {"snapshot": {"$ref": "#/$defs/hash"}, "evidence": {"$ref": "#/$defs/hashes"}}
+    },
+    "receipt": {
+      "type": "object",
+      "required": ["task", "aliases", "proof", "binding", "knowledge", "files", "steps", "synthesis", "supersedes", "hash"],
+      "properties": {
+        "proof": {"$ref": "#/$defs/hash"}, "binding": {"$ref": "#/$defs/hash"},
+        "files": {"$ref": "#/$defs/hashes"}, "knowledge": {"$ref": "#/$defs/list"}, "hash": {"$ref": "#/$defs/hash"}
+      }
+    },
+    "claim": {"type": "object", "required": ["step", "claim", "token", "version"]},
+    "context": {"type": "object", "required": ["step", "version", "eligible", "blockers", "policy", "state", "context_id"]},
+    "diagnostic": {"type": "object", "required": ["error", "detail"]}
+  }
+}
