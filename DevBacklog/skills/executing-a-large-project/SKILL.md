@@ -1,60 +1,47 @@
 ---
 name: executing-a-large-project
-description: Use when continuing a substantial project with an existing phased backlog, resuming interrupted work from STATE.md, or handing a project task to another session.
+description: Use when continuing a phased project from a ledger or backlog, resuming interrupted steps, verifying task acceptance, or handing work to another session.
 ---
 
 # Executing a large project
 
-Advance one verified task boundary at a time with minimal context load and live-code verification.
+Run from this skill directory with the explicit ledger root and a unique session name.
 
-## Start every session
+```sh
+python3 -B scripts/execute.py resume --ledger "$L" --session "$S"
+```
 
-1. **One-call boot**: run `python3 -B <tool> resume --backlog <backlog>`, where `<tool>` is on `PROTOCOL.md`'s
-   `authority:` line (or sibling `planning-a-large-project/scripts/backlog.py`). If no backlog exists, use
-   `planning-a-large-project`.
-2. **Load only the active set**: read `PROTOCOL.md` and the active task on `STATE.md`'s `read:` line. Read
-   `PLAN.md`, checkpoints or linked records only when the active step needs them. Slice `tasks/index.json`
-   and CSVs with `backlog.py query`. Read the [contract](../planning-a-large-project/references/contract.md)
-   only for non-template authoring, `validate` errors, replanning, closeout or legacy migration.
-3. **Reconcile**: if `resume` reports errors, `code: DRIFT`, an interruption or artifact disagreement, read
-   [recovery](references/recovery.md) before changing anything.
+Add `--step ID` for a specific assignment. Use `--since CONTEXT_ID` only while retaining
+the same brief. After context loss request it in full. Stop on ambiguity, drift, missing
+authority or overflow. Follow [recovery](references/recovery.md) after interruption.
+Never migrate on resume.
 
-Analyze, build and test only in the code worktree (`STATE.md` `code:`). Write backlog files only in the
-backlog directory.
+## Ledger v4
 
-## Pre-flight gate (`planned` or drifted tasks)
+1. Verify live inputs, prerequisites, scope, ownership and policy. Preferences only order
+   eligible work. Honor every human stop. Return invalid assumptions to planning.
+2. Run `claim`, then `start` with verified entry facts. For step writes use
+   `--ledger "$L" --session "$S" --step ID --expected VERSION`. Use the latest result
+   version. Pass the private token and [command fields](references/commands.md) as JSON
+   on stdin with `--data -`. Never log credentials.
+3. Work only inside owned outputs in the named workspace. Preserve unrelated edits.
+   Keep ledger writes separate. Before launch use `record` for operation intent, then
+   record job and log. Never retry unknown effects. Use `suspend` to hand off.
+4. Refresh after edits. Run `check` only for authorized commands. Review final artifacts,
+   invariants, regressions, delivery and successor entry with `review`. Resolve failures
+   and repeat affected checks. Use `complete --step ID` then `complete --task TASK` with
+   its current task version. Silence and passing tests cannot satisfy a human gate.
+   Keep Git acceptance blocked until planning supports v4 pins.
+5. Use `close` for reviewed consolidation of accepted work. Project closeout requires
+   separate final gates, coverage and delivery review.
 
-Before starting any `planned` task — or when `resume` / `preflight` flags `stub`, missing/stale `baseline:`,
-missing `owns:` parent or unwired `entry:` deps:
+## Version 3
 
-1. Verify live code against `owns:`, required prerequisites (traits, modules, interfaces, predecessor outputs)
-   and `PROTOCOL.md` `invariants:`.
-2. **Aligned**: anchor to HEAD and start via
-   `backlog.py update --backlog <backlog> --task <ID> --refresh-baseline --status in_progress --cursor-step <ID>.1`.
-3. **Drifted or missing prerequisite**: stop before coding, mark `needs_replan` via `backlog.py update`, and
-   replan with `planning-a-large-project`.
-
-## Execute and close a task boundary
-
-| Point | Required action |
-| --- | --- |
-| Entry | Pass pre-flight; confirm predecessor acceptance and authorization; set `in_progress` via `backlog.py update`. |
-| Work | Follow steps and domain rules; check off steps and log operation IDs in `## Record`. |
-| Review | Verify outputs against `outcome:`, `owns:`, `checks:`, `PROTOCOL.md` `invariants:` and successor entry. |
-| Acceptance | Apply `PROTOCOL.md` stop classes, write checkpoint, update index + `STATE.md`, and run `validate`. |
-
-At every boundary:
-
-1. Bind check results to final outputs (checks before the last edit do not count).
-2. In git, run `backlog.py sync --backlog <backlog> --write` (add `--pin <task>` at acceptance).
-3. Write `checkpoints/<ID>.md` from `assets/templates/checkpoint.md`, citing PROTOCOL check profile names
-   rather than copying full commands. Quote human acceptance verbatim; stop in `awaiting_acceptance` when a
-   stop class requires a human.
-4. **Propagate topology/invariant changes**: if this task split/renamed paths or added a repo-wide
-   convention, update `PROTOCOL.md` `invariants:` and run `backlog.py preflight --all`.
-5. **Write order**: evidence → task record → checkpoint → `backlog.py update` (single latest `accepted:`;
-   minimal `read:`: `PROTOCOL.md, tasks/<next>.md`) → `backlog.py validate --backlog <backlog>` (0 errors).
-6. At phase boundaries (or on `index.archive` warning), run `backlog.py archive --backlog <backlog> --done`.
-
-Failed checks keep the task in `review` or `blocked`. Preserve unrelated changes. Before context runs short,
-persist per [recovery](references/recovery.md). At project end, follow the contract's closeout section.
+Follow the [plugin ledger protocol](../planning-a-large-project/references/ledger-v3.md)
+with one writer. For `backlog:` roots this client is read-only. Use the sibling
+`planning-a-large-project/scripts/backlog.py resume --backlog PATH` and read PROTOCOL
+and the STATE read set. Verify baselines, prerequisites and invariants before `update`.
+Use `needs_replan` on drift. Record evidence, task progress and checkpoint before
+index and STATE. In Git run `sync --write` and add `--pin TASK` at acceptance. Quote
+human approval verbatim or cite the applicable non-stopping policy. Run `validate`.
+Follow [v3 boundaries](references/recovery.md#version-3) for recovery.

@@ -1,45 +1,86 @@
 # Recovery and session handoff
 
-Read when `backlog.py resume` reports errors or `code: DRIFT`, when STATE disagrees with artifacts, after an
-interruption, for a legacy backlog, or before ending a session.
+Run examples from the execution skill directory. Use [command fields](commands.md)
+for mutations. Every recovery begins with the actual ledger and artifacts. A branch,
+commit message, conversation or cached result cannot prove acceptance.
 
-## Reconcile before continuing
+## Inspect before writing
 
-Start from `backlog.py resume`, `PROTOCOL.md`, the active task and its latest checkpoint. Inspect the actual
-artifacts in the code worktree (`backlog.py sync` compares live HEAD and dirty hash with `STATE.md` and the
-checkpoint; a commit message or branch name never proves completion). Outside git, use `PROTOCOL.md`'s
-revision, checksum or receipt method. Record what is observed, unknown and contradicted. Reuse an earlier
-check result only when its inputs and outputs are demonstrably unchanged; otherwise rerun it.
+```sh
+python3 -B scripts/execute.py recover --ledger "$L" --session "$S" --step "$STEP"
+python3 -B scripts/execute.py evidence --ledger "$L" --step "$STEP" --run "$RUN"
+```
 
-| Observation | Action |
+Without mutation flags `recover` is read-only. Compare current workspace, inputs and
+outputs with the latest run, checkpoint and receipt. Preserve unrelated edits. Identify
+observations, contradictions and unknowns. Repeat affected checks on the final artifacts.
+
+| Observation | Next action |
 | --- | --- |
-| STATE and artifacts agree | Run pre-flight if `planned` or drifted; otherwise resume the named step. |
-| Task `baseline:` predates code changes, `owns:` paths moved, or prerequisites are absent in live code | Do not code against stale assumptions; set `needs_replan` via `backlog.py update` and replan via `planning-a-large-project`. |
-| Output exists without an accepted checkpoint | Keep the output; run missing checks and review. |
-| Checkpoint newer than STATE | Validate it against artifacts, then repair index and STATE via `backlog.py update`; never redo accepted work. |
-| STATE says `done` but checkpoint is missing/incomplete | Reopen review, recover or rerun checks, and write a correction checkpoint. |
-| Artifacts changed after acceptance | Reopen affected checks and dependents; keep earlier immutable checkpoints. |
-| Handoff disagrees with backlog | Trust artifacts and checkpoints; a handoff adds no authority. |
-| Child backlog or required file missing | Recover from durable storage, or block dependent work. |
-| Operation effect unknown | Inspect job/process ID, service state and outputs before waiting or retrying. |
-| `validate` reports `state.contract` (legacy) | Read `contract.md`'s Legacy backlogs section; never rewrite history. |
+| Unknown fingerprint, ambiguous root or pending migration | Leave it untouched. Use planning's [diagnostics and migration recovery](../../planning-a-large-project/references/recovery-v4.md). Never upgrade automatically. |
+| Overflow | Stop. Deliver all mandatory sections before work. Ask planning to scope the content without losing any restrictions. |
+| `publication.pending` | Inspect the private journal. Use `recover --ledger "$L" --publication` only for interrupted step runs and state. Conflicting bytes prevent replay. Planning must review journals involving checkpoints, receipts or migrations. |
+| Missing input, changed ownership, unowned edits or stale baseline | Stop work and replan affected contracts. Keep the original evidence. For owned Git changes under an originally clean claim refresh the brief, verify the diff and use the current version. |
+| Missing proof or invalidated output | Block affected work. Recover verified bytes or open a corrective task. Invalidate incorrect proof through planning. Never modify accepted checkpoints. |
+| Expired or abandoned claim | Inspect the holder, job, log and observed effects first. Explicitly release only after confirming the holder stopped. Acquire a new claim with a fresh version. |
+| `api.pin_missing` | Leave the Git task open. Planning 4.0 cannot publish a checked v4 acceptance pin. Never switch to a v3 writer to bypass this gate. |
 
-An uncommitted workspace is not a blocker by itself: establish ownership and whether the task allows the
-changes. Stop for the user only on a material conflict, missing decision or authorization boundary, recording
-the blocker and release condition.
+```sh
+python3 -B scripts/execute.py recover --ledger "$L" --step "$STEP" --abandoned "$CLAIM_ID" --reason "$OBSERVATION"
+python3 -B scripts/execute.py recover --ledger "$L" --step "$STEP" --session "$S" --expected "$VERSION" --data -
+```
 
-## Long operations
+The first command fences the former holder. The second uses the new token and verified
+`observation` to resume interrupted work. It cannot grant acceptance. Recheck outputs
+before completing the step. Claims coordinate only one checkout. For separate branches
+reconcile both parents with the planner's `merge-check` and recheck the destination tip
+before publication. Staging, commits and branch changes stay outside the execution client.
 
-Before launching work that can outlive the session, record intent, inputs, output location, task/step and
-repeat-safety in the task `## Record`. Once launched, record job/process ID and log path in `STATE.md`
-`operations:`. At session end, record last observed status/time, completion signal and first check for the
-next session. Never restart an operation with unknown effects; block dependent work if status is unobservable.
+## Operations
 
-## Persist, then hand off
+Before launch use `record` with the private token and these fields.
 
-Follow write order: evidence → task record → checkpoint → `backlog.py update` (index and `STATE.md` last).
-Run `backlog.py resume --backlog <backlog>` and confirm zero errors and that every file on `read:` exists.
+```json
+{
+  "intent": "Render the report once",
+  "inputs": "Reviewed source revision",
+  "destination": "reports/audio.md",
+  "repeat": "Unsafe until effects are verified",
+  "signal": "Job exited and report was verified",
+  "first_check": "Inspect job status, log and output digest"
+}
+```
 
-A handoff message (or optional `HANDOFF.md`) states only: backlog path and branch, latest checkpoint and
-whether accepted or recovery, current task/step, one next action, and pending checks/approvals/operations.
-Every fact must already live in the backlog. Keep credentials out of backlogs and handoffs.
+After launch use `record` with `job`, `log` and `observation`. Refresh observations
+with the same identifiers. The client supplies UTC observation time. Store a safe log
+reference only. If interrupted before the job ID was saved, inspect the service and
+actual artifacts. An intent alone leaves effects unknown.
+
+Never retry an operation of unknown effect. When effects are established, supply
+`recover` with the token, observed facts, the exact confirmed `signal` and `effect`
+set to `verified` or `no effect`. The operator must verify external facts. If the
+operation is still running, wait or hand off. Do not fabricate a completion signal.
+
+## End a session
+
+Use `suspend` with the token and one `next` action. Verify the saved brief. Hand off
+only the ledger root, branch if applicable, task and step, last run or accepted proof,
+next action and pending jobs, checks or approvals. Never include credentials. Session
+end, step completion, task acceptance, consolidation and project closure are distinct.
+
+## Version 3
+
+Keep the matching [ledger](../../planning-a-large-project/references/ledger-v3.md) or
+[backlog](../../planning-a-large-project/references/contract.md) protocol. Load STATE,
+PROTOCOL and required reads. Check actual code with the matching `sync` or the configured
+non-Git receipt. Verify predecessor acceptance, owns, live interfaces, baseline and
+invariants. With backlog v3 expand stubs before starting, use `update --refresh-baseline`
+for aligned planned tasks and mark drifted work `needs_replan`. After topology changes
+refresh invariants and run `preflight --all`.
+
+Reconcile newer checkpoints before repairing the cursor. Missing or incomplete proof
+requires review. Keep accepted files immutable. Save operation intent in the task
+record and observations in STATE. Write evidence, task record and checkpoint before
+index and STATE, then validate. In Git use the matching `sync --write` with `--pin TASK`
+at acceptance. For backlog v3 use `update` and archive accepted rows at phase boundaries.
+A recovery checkpoint never advances acceptance.
