@@ -1,0 +1,16 @@
+{
+  "name": "agentic-plugins",
+  "owner": { "name": "Rafael Lúcio" },
+  "plugins": [
+    {
+      "name": "devbacklog",
+      "source": "./DevBacklog",
+      "description": "Plan large projects, resume work through verified checkpoints, and review test evidence."
+    },
+    {
+      "name": "tutor",
+      "source": "./Tutor",
+      "description": "Tutoria sob demanda para aprender qualquer assunto e testar seu entendimento, com explicações, perguntas e fontes verificáveis."
+    }
+  ]
+}
